@@ -7,6 +7,8 @@ from mysql.connector import IntegrityError
 from typing import Literal
 import json
 from uuid import uuid4
+from backend.profile import calculate_profile
+from datetime import datetime
 
 class Student(BaseModel):
     student_id: str = Field(min_length=1, max_length=20)
@@ -26,6 +28,10 @@ class GrowthRecord(BaseModel):
 
 class ReviewRecord(BaseModel):
     review_status: Literal["已通过", "已退回"]
+
+class ProfileRequest(BaseModel):
+    student_id: str
+    semester: str
 
 def validate_record(record: GrowthRecord):
     if record.record_type == "课程成绩":
@@ -193,3 +199,117 @@ def review_record(record_id: int, review: ReviewRecord):
             conn.commit()
 
     return {"message": "审核成功"}
+
+def get_profile_records(student_id: str, semester: str):
+    with get_connection() as conn:
+        with conn.cursor(dictionary=True) as cursor:
+            sql = """
+                SELECT record_type, record_name, record_detail
+                FROM growth_record
+                WHERE student_id = %s
+                  AND semester = %s
+                  AND review_status = '已通过'
+                  AND is_valid = 1
+            """
+
+            cursor.execute(sql, (student_id, semester))
+            records = cursor.fetchall()
+
+    for record in records:
+        if isinstance(record["record_detail"], str):
+            record["record_detail"] = json.loads(
+                record["record_detail"]
+            )
+
+    return records
+
+@app.post("/api/profiles", status_code=201)
+def generate_profile(request: ProfileRequest):
+    records = get_profile_records(
+        request.student_id,
+        request.semester
+    )
+
+    cutoff_at = datetime.now()
+    scores = calculate_profile(records)
+
+    data_status = {}
+
+    for key, score in scores.items():
+        if score is None:
+            data_status[key] = "暂无数据"
+        else:
+            data_status[key] = "完整"
+
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                sql = """
+                    INSERT INTO semester_profile (
+                        student_id, semester,
+                        academic_score, practice_score,
+                        fitness_score, innovation_score,
+                        data_status, rule_version,
+                        data_cutoff_at, calculated_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, NOW())
+                """
+
+                cursor.execute(sql, (
+                    request.student_id,
+                    request.semester,
+                    scores["academic_score"],
+                    scores["practice_score"],
+                    scores["fitness_score"],
+                    scores["innovation_score"],
+                    json.dumps(data_status, ensure_ascii=False),
+                    "v1.0",
+                    cutoff_at
+                ))
+
+                profile_id = cursor.lastrowid
+                conn.commit()
+
+    except IntegrityError as e:
+        if e.errno == 1452:
+            raise HTTPException(
+                status_code=404,
+                detail="学生不存在"
+            )
+        raise
+
+    return {
+        "message": "画像生成成功",
+        "profile_id": profile_id,
+        "scores": scores,
+        "data_status": data_status
+    }
+
+@app.get("/api/profiles")
+def get_profile(student_id: str, semester: str):
+    with get_connection() as conn:
+        with conn.cursor(dictionary=True) as cursor:
+            sql = """
+                SELECT * FROM semester_profile
+                WHERE student_id = %s
+                  AND semester = %s
+                ORDER BY calculated_at DESC, profile_id DESC
+                LIMIT 1
+            """
+
+            cursor.execute(sql, (student_id, semester))
+            profile = cursor.fetchone()
+
+    if profile is None:
+        raise HTTPException(
+            status_code=404,
+            detail="画像不存在"
+        )
+
+    if isinstance(profile["data_status"], str):
+        profile["data_status"] = json.loads(
+            profile["data_status"]
+        )
+
+    return profile
