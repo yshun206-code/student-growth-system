@@ -1,0 +1,15 @@
+/* ============================================================
+   全局配置
+   后端地址默认 http://127.0.0.1:8000
+   部署到其他地址时，在引入本文件前设置 window.API_BASE_URL
+   或通过 URL 参数 ?api=https://xxx 临时覆盖
+   ============================================================ */
+(function () {
+  const params = new URLSearchParams(location.search);
+  const fromUrl = params.get('api');
+  if (fromUrl) {
+    window.API_BASE_URL = fromUrl;
+  } else if (!window.API_BASE_URL) {
+    window.API_BASE_URL = 'http://127.0.0.1:8000';
+  }
+})();

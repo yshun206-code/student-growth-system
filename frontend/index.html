@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>学生管理 - 大学生成长画像分析与可视化系统</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a class="brand" href="index.html"><span class="logo">🎓</span><span>成长画像分析系统</span></a>
+    <div class="nav-links">
+      <a href="index.html">👥 学生管理</a>
+      <a href="records.html">📋 成长记录</a>
+      <a href="profile.html">📊 成长画像</a>
+    </div>
+    <div class="nav-spacer"></div>
+    <div class="api-status" id="apiStatus"><span class="dot"></span><span class="status-text">检测中…</span></div>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="page-head">
+    <div>
+      <div class="page-title">👥 学生管理</div>
+      <div class="page-subtitle">查看学生名单、新增学生，并选择需要分析的学生</div>
+    </div>
+    <button class="btn btn-primary" id="btnAddStudent">＋ 新增学生</button>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title"><span class="bar"></span>学生列表 <span class="badge badge-muted" id="studentCount">0 人</span></div>
+      <button class="btn btn-ghost btn-sm" id="btnRefresh">🔄 刷新</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>学号</th><th>姓名</th><th>班级</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="studentTableBody">
+          <tr class="empty-row"><td colspan="4"><span class="icon">⏳</span>正在加载学生数据…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="footer">大学生成长画像分析与可视化系统 · 软件工程课程设计 · 前端开发组</div>
+</div>
+
+<!-- 新增学生模态框 -->
+<div class="modal-mask" id="addStudentModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">＋ 新增学生</div>
+      <button class="modal-close" data-close="addStudentModal">&times;</button>
+    </div>
+    <form id="addStudentForm">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field"><label>学号 *</label><input name="student_id" placeholder="如 2024123456" required maxlength="20"></div>
+          <div class="field"><label>姓名 *</label><input name="student_name" placeholder="请输入姓名" required maxlength="50"></div>
+          <div class="field span-2"><label>班级 *</label><input name="class_name" placeholder="如 软件工程1班" required maxlength="100"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="addStudentModal">取消</button>
+        <button type="submit" class="btn btn-primary" id="btnSubmitStudent">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.close)));
+
+  async function loadStudents() {
+    const tbody = document.getElementById('studentTableBody');
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="4"><span class="icon">⏳</span>正在加载学生数据…</td></tr>`;
+    try {
+      const students = await API.getStudents();
+      document.getElementById('studentCount').textContent = students.length + ' 人';
+      if (!students.length) {
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="4"><span class="icon">📭</span>暂无学生，点击右上角「新增学生」开始</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = students.map(s => `
+        <tr>
+          <td><strong>${esc(s.studentId)}</strong></td>
+          <td>${esc(s.name) || '—'}</td>
+          <td>${esc(s.className) || '—'}</td>
+          <td>
+            <div class="actions">
+              <a class="btn btn-ghost btn-sm" href="records.html?student=${encodeURIComponent(s.studentId)}">📋 录记录</a>
+              <a class="btn btn-primary btn-sm" href="profile.html?student=${encodeURIComponent(s.studentId)}">📊 看画像</a>
+            </div>
+          </td>
+        </tr>`).join('');
+    } catch (e) {
+      tbody.innerHTML = `<tr class="empty-row"><td colspan="4"><span class="icon">⚠️</span>${esc(e.message)}</td></tr>`;
+      toast(e.message, 'error');
+    }
+  }
+
+  document.getElementById('btnRefresh').addEventListener('click', loadStudents);
+  document.getElementById('btnAddStudent').addEventListener('click', () => openModal('addStudentModal'));
+
+  document.getElementById('addStudentForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = document.getElementById('btnSubmitStudent');
+    const data = readFormValues('addStudentForm');
+    // 过滤空字段，避免后端校验报类型错误
+    Object.keys(data).forEach(k => { if (data[k] === '') delete data[k]; });
+    setLoading(btn, true, '提交中…');
+    try {
+      await API.createStudent(data);
+      toast('学生新增成功', 'success');
+      closeModal('addStudentModal');
+      e.target.reset();
+      await loadStudents();
+    } catch (err) {
+      toast('新增失败：' + err.message, 'error');
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  initCommon();
+  loadStudents();
+})();
+</script>
+</body>
+</html>

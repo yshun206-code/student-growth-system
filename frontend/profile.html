@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>成长画像 - 大学生成长画像分析与可视化系统</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- ECharts：优先本地离线库，加载失败时回退 CDN -->
+  <script src="echarts.min.js"></script>
+  <script>window.echarts || document.write('<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"><\/script>');</script>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a class="brand" href="index.html"><span class="logo">🎓</span><span>成长画像分析系统</span></a>
+    <div class="nav-links">
+      <a href="index.html">👥 学生管理</a>
+      <a href="records.html">📋 成长记录</a>
+      <a href="profile.html">📊 成长画像</a>
+    </div>
+    <div class="nav-spacer"></div>
+    <div class="api-status" id="apiStatus"><span class="dot"></span><span class="status-text">检测中…</span></div>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="page-head">
+    <div>
+      <div class="page-title">📊 成长画像</div>
+      <div class="page-subtitle">选择学生与学期，一键生成四维成长画像并可视化展示</div>
+    </div>
+  </div>
+
+  <!-- 选择区 -->
+  <div class="card">
+    <div class="card-body">
+      <div class="selector-bar">
+        <div class="field"><label>选择学生</label><select id="selStudent"><option value="">请选择学生</option></select></div>
+        <div class="field"><label>选择学期</label><select id="selSemester"></select></div>
+        <button class="btn btn-primary" id="btnGenerate">⚡ 一键生成画像</button>
+        <button class="btn btn-ghost" id="btnLoadLatest">🔄 查询最新画像</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 提示区 -->
+  <div id="alertArea"></div>
+
+  <!-- 画像展示区 -->
+  <div id="profileArea">
+    <div class="card">
+      <div class="placeholder">
+        <div>
+          <div class="p-icon">📈</div>
+          <div class="p-title">尚未生成画像</div>
+          <div>请选择学生与学期，点击「一键生成画像」查看四维雷达图</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">大学生成长画像分析与可视化系统 · 软件工程课程设计 · 前端开发组</div>
+</div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  let chart = null;
+  const DIMENSIONS = [
+    { key: 'academic', label: '学业成绩' },
+    { key: 'practice', label: '实践活动' },
+    { key: 'physical', label: '体质健康' },
+    { key: 'innovation', label: '创新成果' },
+  ];
+
+  function params() {
+    return {
+      student_id: document.getElementById('selStudent').value,
+      semester: document.getElementById('selSemester').value,
+    };
+  }
+
+  function validate() {
+    const p = params();
+    if (!p.student_id) { toast('请先选择学生', 'warning'); return false; }
+    if (!p.semester) { toast('请先选择学期', 'warning'); return false; }
+    return true;
+  }
+
+  /* ---------- 缺失数据分析 ---------- */
+  function analyzeMissing(profile) {
+    const missing = [];
+    DIMENSIONS.forEach(d => {
+      const v = profile.scores[d.key];
+      if (v === null || v === undefined || isNaN(v)) missing.push(d.label);
+    });
+    return missing;
+  }
+
+  function renderAlerts(profile, missing) {
+    const area = document.getElementById('alertArea');
+    let html = '';
+    if (missing.length) {
+      html += `<div class="alert alert-warning">
+        <span class="a-icon">⚠️</span>
+        <div><strong>部分维度数据缺失，未计入评分</strong>
+        <div style="margin-top:3px">缺失维度：${missing.map(esc).join('、')}。系统<strong>未将缺失数据当作 0 分</strong>，请先在「成长记录」中补充对应数据并审核通过后重新生成画像。</div></div>
+      </div>`;
+    } else {
+      html += `<div class="alert alert-success"><span class="a-icon">✅</span><div>四维数据完整，画像评分基于全部维度计算。</div></div>`;
+    }
+    // 后端明确返回的 dataStatus 也展示
+    if (profile.dataStatus) {
+      const ds = profile.dataStatus;
+      let text = '';
+      if (typeof ds === 'string') text = ds;
+      else if (Array.isArray(ds)) text = ds.map(x => typeof x === 'string' ? x : (x.label || x.field || JSON.stringify(x))).join('、');
+      else if (typeof ds === 'object') text = Object.entries(ds).map(([k, v]) => `${k}: ${v}`).join('；');
+      if (text) html += `<div class="alert alert-info"><span class="a-icon">ℹ️</span><div><strong>数据状态：</strong>${esc(text)}</div></div>`;
+    }
+    area.innerHTML = html;
+  }
+
+  /* ---------- 渲染画像 ---------- */
+  function renderProfile(profile) {
+    const missing = analyzeMissing(profile);
+    renderAlerts(profile, missing);
+
+    const scoreRows = DIMENSIONS.map(d => {
+      const v = profile.scores[d.key];
+      const isMissing = v === null || v === undefined || isNaN(v);
+      const num = isMissing
+        ? `<span class="s-num missing">暂无数据</span>`
+        : `<span class="s-num">${Number(v).toFixed(1)}</span>`;
+      const barWidth = isMissing ? '0%' : `${Math.max(0, Math.min(100, Number(v)))}%`;
+      return `<div class="score-item">
+        <span class="s-name">${d.label}</span>
+        <span class="progress ${isMissing ? 'missing' : ''}"><i style="width:${barWidth}"></i></span>
+        ${num}
+      </div>`;
+    }).join('');
+
+    document.getElementById('profileArea').innerHTML = `
+      <div class="profile-grid">
+        <!-- 雷达图 -->
+        <div class="card" style="margin-bottom:0">
+          <div class="card-head"><div class="card-title"><span class="bar"></span>四维成长雷达图</div>
+            <span class="badge badge-primary">${esc(profile.semester || '—')}</span></div>
+          <div class="card-body"><div id="radarChart"></div></div>
+        </div>
+        <!-- 评分与信息 -->
+        <div>
+          <div class="card">
+            <div class="card-head"><div class="card-title"><span class="bar"></span>四维评分</div></div>
+            <div class="card-body"><div class="score-list">${scoreRows}</div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title"><span class="bar"></span>画像信息</div></div>
+            <div class="card-body">
+              <div class="meta-grid">
+                <div class="meta-item"><div class="m-label">学生</div><div class="m-value">${esc(profile.studentName || '')} ${esc(profile.studentId || '')}</div></div>
+                <div class="meta-item"><div class="m-label">学期</div><div class="m-value">${esc(profile.semester || '—')}</div></div>
+                <div class="meta-item"><div class="m-label">数据状态</div><div class="m-value">${missing.length ? `<span class="badge badge-pending">${missing.length} 个维度缺失</span>` : `<span class="badge badge-approved">数据完整</span>`}</div></div>
+                <div class="meta-item"><div class="m-label">画像生成时间</div><div class="m-value" style="font-size:13px">${esc(fmtTime(profile.generatedAt))}</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    drawRadar(profile, missing);
+  }
+
+  function drawRadar(profile, missing) {
+    const el = document.getElementById('radarChart');
+    if (!el) return;
+    if (typeof echarts === 'undefined') {
+      el.innerHTML = `<div class="alert alert-warning" style="margin:40px 0"><span class="a-icon">⚠️</span><div>ECharts 未加载，请检查网络或本地 ECharts 文件。</div></div>`;
+      return;
+    }
+    if (chart) { chart.dispose(); chart = null; }
+    chart = echarts.init(el);
+
+    const values = DIMENSIONS.map(d => {
+      const v = profile.scores[d.key];
+      return (v === null || v === undefined || isNaN(v)) ? null : Number(v);
+    });
+
+    chart.setOption({
+      tooltip: {
+        trigger: 'item',
+        formatter: () => DIMENSIONS.map((d, i) => {
+          const v = values[i];
+          return `${d.label}：${v === null ? '<span style="color:#f59e0b">暂无数据</span>' : v.toFixed(1)}`;
+        }).join('<br/>'),
+      },
+      radar: {
+        // 缺失维度用橙色文字标注，明确区别于 0 分
+        indicator: DIMENSIONS.map((d, i) => ({
+          name: values[i] === null ? `{m|⚠ ${d.label}\n(暂无数据)}` : `{n|${d.label}}`,
+          max: 100,
+        })),
+        center: ['50%', '55%'],
+        radius: '64%',
+        splitNumber: 4,
+        axisName: {
+          rich: {
+            n: { color: '#334155', fontSize: 13, fontWeight: 600, lineHeight: 18 },
+            m: { color: '#d97706', fontSize: 12, fontWeight: 600, lineHeight: 16 },
+          },
+        },
+        splitLine: { lineStyle: { color: '#e2e8f0' } },
+        splitArea: { areaStyle: { color: ['#fff', '#f8fafc'] } },
+        axisLine: { lineStyle: { color: '#e2e8f0' } },
+      },
+      series: [{
+        type: 'radar',
+        symbol: 'circle',
+        symbolSize: 7,
+        lineStyle: { width: 2.5, color: '#4f46e5' },
+        itemStyle: { color: '#4f46e5', borderColor: '#fff', borderWidth: 2 },
+        areaStyle: { color: 'rgba(79,70,229,0.22)' },
+        data: [{
+          value: values,
+          name: '成长画像',
+          // null 值 ECharts 会断开，配合文字提示，明确区分「缺失」与「0 分」
+        }],
+      }],
+    });
+    window.addEventListener('resize', () => chart && chart.resize(), { once: true });
+  }
+
+  /* ---------- 操作 ---------- */
+  document.getElementById('btnGenerate').addEventListener('click', async e => {
+    if (!validate()) return;
+    const btn = e.currentTarget;
+    setLoading(btn, true, '生成中…');
+    try {
+      await API.generateProfile(params());
+      toast('画像生成成功', 'success');
+      await loadLatest(false);
+    } catch (err) {
+      toast('生成失败：' + err.message, 'error');
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  async function loadLatest(showToast = true) {
+    if (!validate()) return;
+    try {
+      const profile = await API.getLatestProfile(params());
+      if (!profile) {
+        document.getElementById('alertArea').innerHTML = `<div class="alert alert-info"><span class="a-icon">ℹ️</span><div>该学生与学期暂无画像，请先点击「一键生成画像」。</div></div>`;
+        document.getElementById('profileArea').innerHTML = `<div class="card"><div class="placeholder"><div><div class="p-icon">📈</div><div class="p-title">尚未生成画像</div><div>请选择学生与学期，点击「一键生成画像」</div></div></div></div>`;
+        return;
+      }
+      renderProfile(profile);
+      if (showToast) toast('已加载最新画像', 'success');
+    } catch (err) {
+      toast('查询失败：' + err.message, 'error');
+    }
+  }
+  document.getElementById('btnLoadLatest').addEventListener('click', () => loadLatest(true));
+
+  /* ---------- 初始化 ---------- */
+  (async function init() {
+    renderSemesterOptions(['selSemester']);
+    const fs = document.getElementById('selSemester');
+    ['2025-2026-1', '2025-2026-2', '2024-2025-1', '2024-2025-2'].forEach(t => {
+      if (![...fs.options].some(o => o.value === t)) {
+        const o = document.createElement('option'); o.value = t;
+        o.textContent = formatSemester(t); fs.appendChild(o);
+      }
+    });
+    const url = new URLSearchParams(location.search);
+    await loadStudentOptions(['selStudent']);
+    if (url.get('student')) document.getElementById('selStudent').value = url.get('student');
+    if (url.get('semester') && [...fs.options].some(o => o.value === url.get('semester'))) fs.value = url.get('semester');
+    await initCommon();
+    if (url.get('student')) await loadLatest(false);
+  })();
+})();
+</script>
+</body>
+</html>
