@@ -30,7 +30,7 @@ const API = (() => {
     try {
       res = await fetch(url, init);
     } catch (e) {
-      throw new Error(`无法连接后端服务（${BASE}）。请确认后端已启动：uvicorn main:app --reload`);
+      throw new Error(`无法连接后端服务（${BASE}）。请在项目根目录运行 python -m uvicorn backend.main:app --reload，再打开该服务的 /frontend/ 页面。`);
     }
     let payload = null;
     const text = await res.text();
@@ -189,7 +189,13 @@ const API = (() => {
       return request('/api/profiles', { method: 'POST', body: payload });
     },
     async getLatestProfile(params) {
-      const data = await request('/api/profiles', { params });
+      let data;
+      try {
+        data = await request('/api/profiles', { params });
+      } catch (err) {
+        if (err.status === 404) return null;
+        throw err;
+      }
       if (Array.isArray(data)) return data.length ? normalizeProfile(data[data.length - 1]) : null;
       return normalizeProfile(data);
     },
@@ -200,3 +206,4 @@ const API = (() => {
     },
   };
 })();
+

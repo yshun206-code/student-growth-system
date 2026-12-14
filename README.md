@@ -39,7 +39,12 @@ python -m pip install -r backend/requirements.txt
 python -m uvicorn backend.main:app --reload
 ```
 
-接口测试地址：http://127.0.0.1:8000/docs
+启动后从同一个服务打开：
+
+- 系统页面：[学生管理](http://127.0.0.1:8000/frontend/)，可进入成长记录和画像展示页面。
+- [Swagger 接口文档](http://127.0.0.1:8000/docs)。
+
+演示时请选择模拟学生 `DEMO001` 和学期 `2026-2027-1`，点击「一键生成画像」后检查四维得分。前端会请求同一地址的 API，无需另外启动静态文件服务器。
 
 ## 6. 运行单元测试
 

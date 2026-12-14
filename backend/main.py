@@ -1,4 +1,5 @@
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from fastapi import FastAPI
 from backend.database import get_connection
@@ -9,6 +10,7 @@ import json
 from uuid import uuid4
 from backend.profile import calculate_profile
 from datetime import datetime
+from pathlib import Path
 
 class Student(BaseModel):
     student_id: str = Field(min_length=1, max_length=20)
@@ -71,6 +73,11 @@ def validate_record(record: GrowthRecord):
 
 
 app = FastAPI(title="大学生成长画像系统")
+app.mount(
+    "/frontend",
+    StaticFiles(directory=Path(__file__).resolve().parents[1] / "frontend", html=True),
+    name="frontend",
+)
 
 
 @app.get("/")
