@@ -69,6 +69,7 @@
 <script>
 (function () {
   let chart = null;
+  let latestRequest = 0;
   const DIMENSIONS = [
     { key: 'academic', label: '学业成绩' },
     { key: 'practice', label: '实践活动' },
@@ -88,6 +89,22 @@
     if (!p.student_id) { toast('请先选择学生', 'warning'); return false; }
     if (!p.semester) { toast('请先选择学期', 'warning'); return false; }
     return true;
+  }
+
+  function showEmptyProfile(title, message) {
+    if (chart) {
+      chart.dispose();
+      chart = null;
+    }
+    document.getElementById('alertArea').replaceChildren();
+    document.getElementById('profileArea').innerHTML =
+      `<div class="card"><div class="placeholder"><div><div class="p-icon">📈</div>
+      <div class="p-title">${esc(title)}</div><div>${esc(message)}</div></div></div></div>`;
+  }
+
+  function sameSelection(selection) {
+    const current = params();
+    return current.student_id === selection.student_id && current.semester === selection.semester;
   }
 
   /* ---------- 缺失数据分析 ---------- */
@@ -230,20 +247,30 @@
         }],
       }],
     });
-    window.addEventListener('resize', () => chart && chart.resize(), { once: true });
   }
 
   /* ---------- 操作 ---------- */
+  window.addEventListener('resize', () => chart?.resize());
+  ['selStudent', 'selSemester'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+      latestRequest++;
+      showEmptyProfile('等待查询', '请查询或生成当前学生与学期的画像。');
+    });
+  });
+
   document.getElementById('btnGenerate').addEventListener('click', async e => {
     if (!validate()) return;
     const btn = e.currentTarget;
+    const selection = params();
     setLoading(btn, true, '生成中…');
     try {
-      await API.generateProfile(params());
-      toast('画像生成成功', 'success');
-      await loadLatest(false);
+      await API.generateProfile(selection);
+      if (sameSelection(selection)) {
+        toast('画像生成成功', 'success');
+        await loadLatest(false);
+      }
     } catch (err) {
-      toast('生成失败：' + err.message, 'error');
+      if (sameSelection(selection)) toast('生成失败：' + err.message, 'error');
     } finally {
       setLoading(btn, false);
     }
@@ -251,16 +278,21 @@
 
   async function loadLatest(showToast = true) {
     if (!validate()) return;
+    const selection = params();
+    const requestId = ++latestRequest;
+    showEmptyProfile('正在查询画像', '请稍候。');
     try {
-      const profile = await API.getLatestProfile(params());
+      const profile = await API.getLatestProfile(selection);
+      if (requestId !== latestRequest || !sameSelection(selection)) return;
       if (!profile) {
-        document.getElementById('alertArea').innerHTML = `<div class="alert alert-info"><span class="a-icon">ℹ️</span><div>该学生与学期暂无画像，请先点击「一键生成画像」。</div></div>`;
-        document.getElementById('profileArea').innerHTML = `<div class="card"><div class="placeholder"><div><div class="p-icon">📈</div><div class="p-title">尚未生成画像</div><div>请选择学生与学期，点击「一键生成画像」</div></div></div></div>`;
+        showEmptyProfile('尚未生成画像', '该学生与学期暂无画像，请先点击「一键生成画像」。');
         return;
       }
       renderProfile(profile);
       if (showToast) toast('已加载最新画像', 'success');
     } catch (err) {
+      if (requestId !== latestRequest || !sameSelection(selection)) return;
+      showEmptyProfile('查询失败', '请确认后端服务可用，然后重试。');
       toast('查询失败：' + err.message, 'error');
     }
   }
@@ -281,9 +313,10 @@
     if (url.get('student')) document.getElementById('selStudent').value = url.get('student');
     if (url.get('semester') && [...fs.options].some(o => o.value === url.get('semester'))) fs.value = url.get('semester');
     await initCommon();
-    if (url.get('student')) await loadLatest(false);
+    if (params().student_id && params().semester) await loadLatest(false);
   })();
 })();
 </script>
 </body>
 </html>
+

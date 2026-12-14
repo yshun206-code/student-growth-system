@@ -152,7 +152,7 @@
       <div class="form-grid">
         <div class="field"><label>课程名称 *</label><input name="course_name" placeholder="如 高等数学" required></div>
         <div class="field"><label>成绩 (0-100) *</label><input name="score" type="number" min="0" max="100" step="0.1" placeholder="如 88.5" required></div>
-        <div class="field"><label>学分 (&gt;0) *</label><input name="credit" type="number" min="0.1" step="0.5" placeholder="如 3" required></div>
+        <div class="field"><label>学分 (&gt;0) *</label><input name="credit" type="number" min="0" step="any" placeholder="如 3" required></div>
         <div class="field"><label>课程性质</label><select name="course_type"><option value="">请选择</option><option>必修</option><option>选修</option></select></div>
       </div>`,
     practice: `
@@ -183,7 +183,7 @@
 
   document.getElementById('formType').addEventListener('change', e => {
     const box = document.getElementById('dynamicFields');
-    const key = e.target.value;
+    const key = typeKey(e.target.value);
     box.innerHTML = TYPE_FIELDS[key] || `<div class="alert alert-info"><span class="a-icon">ℹ️</span><div>请先选择记录类型，系统会显示对应的录入表单。</div></div>`;
   });
 
@@ -330,7 +330,7 @@
     const recordName = flat[schema.nameField];
     if (!recordName) { toast('请填写名称字段', 'warning'); return; }
     // 必填校验：后端 validate_record 会检查这些
-    if (type === '课程成绩' && (detail.score === undefined || detail.credit === undefined)) { toast('成绩和学分为必填项', 'warning'); return; }
+    if (type === '课程成绩' && (detail.score === undefined || !(detail.credit > 0))) { toast('请填写成绩，学分必须大于 0', 'warning'); return; }
     if (type === '实践活动' && detail.hours === undefined) { toast('参与时长为必填项', 'warning'); return; }
     if (type === '体质测试' && detail.score === undefined) { toast('测试成绩为必填项', 'warning'); return; }
     if (type === '创新成果' && !detail.level) { toast('成果级别为必填项', 'warning'); return; }
@@ -400,3 +400,4 @@
 </script>
 </body>
 </html>
+
