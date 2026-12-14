@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>成长记录管理 - 大学生成长画像分析与可视化系统</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a class="brand" href="index.html"><span class="logo">🎓</span><span>成长画像分析系统</span></a>
+    <div class="nav-links">
+      <a href="index.html">👥 学生管理</a>
+      <a href="records.html">📋 成长记录</a>
+      <a href="profile.html">📊 成长画像</a>
+    </div>
+    <div class="nav-spacer"></div>
+    <div class="api-status" id="apiStatus"><span class="dot"></span><span class="status-text">检测中…</span></div>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="page-head">
+    <div>
+      <div class="page-title">📋 成长记录管理</div>
+      <div class="page-subtitle">按学生与学期查询记录，录入四类成长数据并完成审核</div>
+    </div>
+    <button class="btn btn-primary" id="btnAddRecord">＋ 录入成长记录</button>
+  </div>
+
+  <!-- 查询筛选 -->
+  <div class="card">
+    <div class="card-body">
+      <div class="filter-bar">
+        <div class="field"><label>学生</label><select id="filterStudent"><option value="">全部学生</option></select></div>
+        <div class="field"><label>学期</label><select id="filterSemester"><option value="">全部学期</option></select></div>
+        <div class="field"><label>记录类型</label>
+          <select id="filterType">
+            <option value="">全部类型</option>
+            <option value="课程成绩">课程成绩</option>
+            <option value="实践活动">实践活动</option>
+            <option value="体质测试">体质测试</option>
+            <option value="创新成果">创新成果</option>
+          </select>
+        </div>
+        <div class="field"><label>审核状态</label>
+          <select id="filterStatus">
+            <option value="">全部状态</option>
+            <option value="待审核">待审核</option>
+            <option value="已通过">已通过</option>
+            <option value="已退回">已退回</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" id="btnQuery">🔍 查询</button>
+        <button class="btn btn-ghost" id="btnReset">重置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 记录列表 -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title"><span class="bar"></span>记录列表 <span class="badge badge-muted" id="recordCount">0 条</span></div>
+      <button class="btn btn-ghost btn-sm" id="btnRefresh">🔄 刷新</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>记录ID</th><th>学生</th><th>学期</th><th>类型</th><th>内容摘要</th><th>审核状态</th><th>录入时间</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="recordTableBody">
+          <tr class="empty-row"><td colspan="8"><span class="icon">⏳</span>正在加载记录…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="footer">大学生成长画像分析与可视化系统 · 软件工程课程设计 · 前端开发组</div>
+</div>
+
+<!-- 录入记录模态框 -->
+<div class="modal-mask" id="recordModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">＋ 录入成长记录</div>
+      <button class="modal-close" data-close="recordModal">&times;</button>
+    </div>
+    <form id="recordForm">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field"><label>学生 *</label><select name="student_id" id="formStudent" required></select></div>
+          <div class="field"><label>学期 *</label><select name="semester" id="formSemester" required></select></div>
+          <div class="field span-2"><label>记录类型 *</label>
+            <select name="record_type" id="formType" required>
+              <option value="">请选择类型</option>
+              <option value="课程成绩">📚 课程成绩</option>
+              <option value="实践活动">🧩 实践活动</option>
+              <option value="体质测试">🏃 体质测试</option>
+              <option value="创新成果">💡 创新成果</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="dynamicFields" style="margin-top:18px;padding-top:18px;border-top:1px dashed var(--border)">
+          <div class="alert alert-info"><span class="a-icon">ℹ️</span><div>请先选择记录类型，系统会显示对应的录入表单。</div></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="recordModal">取消</button>
+        <button type="submit" class="btn btn-primary" id="btnSubmitRecord">提交录入</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 审核意见模态框 -->
+<div class="modal-mask" id="reviewModal">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-head">
+      <div class="modal-title" id="reviewModalTitle">审核记录</div>
+      <button class="modal-close" data-close="reviewModal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-info"><span class="a-icon">ℹ️</span><div id="reviewConfirmText">确认审核该记录？审核后状态将更新。</div></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close="reviewModal">取消</button>
+      <button type="button" class="btn btn-danger" id="btnConfirmReject">退回</button>
+      <button type="button" class="btn btn-success" id="btnConfirmApprove" style="background:var(--success);color:#fff">通过</button>
+    </div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  let currentReviewId = null;
+  let allStudents = [];
+
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.close)));
+
+  /* ---------- 四类记录动态表单 ---------- */
+  const TYPE_FIELDS = {
+    course: `
+      <div class="alert alert-info"><span class="a-icon">📚</span><div>录入<strong>课程成绩</strong>：课程名称、分数与学分。后端要求成绩 0-100、学分大于 0。</div></div>
+      <div class="form-grid">
+        <div class="field"><label>课程名称 *</label><input name="course_name" placeholder="如 高等数学" required></div>
+        <div class="field"><label>成绩 (0-100) *</label><input name="score" type="number" min="0" max="100" step="0.1" placeholder="如 88.5" required></div>
+        <div class="field"><label>学分 (&gt;0) *</label><input name="credit" type="number" min="0" step="any" placeholder="如 3" required></div>
+        <div class="field"><label>课程性质</label><select name="course_type"><option value="">请选择</option><option>必修</option><option>选修</option></select></div>
+      </div>`,
+    practice: `
+      <div class="alert alert-info"><span class="a-icon">🧩</span><div>录入<strong>实践活动</strong>：活动名称、担任角色与参与时长。后端要求时长为非负数。</div></div>
+      <div class="form-grid">
+        <div class="field"><label>活动名称 *</label><input name="activity_name" placeholder="如 志愿服务活动" required></div>
+        <div class="field"><label>担任角色</label><input name="role" placeholder="如 组织者 / 参与者"></div>
+        <div class="field"><label>参与时长（小时）*</label><input name="hours" type="number" min="0" step="0.5" placeholder="如 12" required></div>
+        <div class="field"><label>获奖情况</label><input name="award" placeholder="如 校级优秀志愿者"></div>
+      </div>`,
+    physical: `
+      <div class="alert alert-info"><span class="a-icon">🏃</span><div>录入<strong>体质测试</strong>：测试项目与成绩。后端要求体测成绩为 0-100 的数字。</div></div>
+      <div class="form-grid">
+        <div class="field"><label>测试项目 *</label><input name="test_name" placeholder="如 肺活量 / 800米跑" required></div>
+        <div class="field"><label>测试成绩 (0-100) *</label><input name="score" type="number" min="0" max="100" step="0.1" placeholder="如 85" required></div>
+        <div class="field"><label>评价等级</label><select name="level"><option value="">请选择</option><option>优秀</option><option>良好</option><option>及格</option><option>不及格</option></select></div>
+        <div class="field"><label>测试日期</label><input name="test_date" type="date"></div>
+      </div>`,
+    innovation: `
+      <div class="alert alert-info"><span class="a-icon">💡</span><div>录入<strong>创新成果</strong>：成果名称、级别与获奖情况。后端要求级别为 校级/市级/省级/国家级。</div></div>
+      <div class="form-grid">
+        <div class="field"><label>成果名称 *</label><input name="achievement_name" placeholder="如 大学生创新创业训练项目" required></div>
+        <div class="field"><label>成果级别 *</label><select name="level" required><option value="">请选择</option><option>校级</option><option>市级</option><option>省级</option><option>国家级</option></select></div>
+        <div class="field"><label>获奖情况</label><input name="award" placeholder="如 一等奖"></div>
+        <div class="field"><label>取得日期</label><input name="achieve_date" type="date"></div>
+      </div>`,
+  };
+
+  document.getElementById('formType').addEventListener('change', e => {
+    const box = document.getElementById('dynamicFields');
+    const key = typeKey(e.target.value);
+    box.innerHTML = TYPE_FIELDS[key] || `<div class="alert alert-info"><span class="a-icon">ℹ️</span><div>请先选择记录类型，系统会显示对应的录入表单。</div></div>`;
+  });
+
+  /* ---------- 内容摘要 ---------- */
+  function recordSummary(rec) {
+    const detail = rec.content || {};
+    const obj = (detail && typeof detail === 'object') ? detail : {};
+    const key = typeKey(rec.recordType);
+    const pick = (...ks) => { for (const k of ks) if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k]; return null; };
+    // 后端 record_name 存记录标题；record_detail 存 score/credit/hours/level 等
+    let main = rec.recordName || '', extra = '';
+    if (key === 'course') { main = main || pick('course_name', 'name'); extra = pick('score') != null ? ` ${pick('score')} 分` : ''; }
+    else if (key === 'practice') { main = main || pick('activity_name', 'name'); extra = pick('hours') != null ? ` ${pick('hours')} 小时` : ''; }
+    else if (key === 'physical') { main = main || pick('test_name', 'name'); extra = pick('score') != null ? ` ${pick('score')} 分` : ''; }
+    else if (key === 'innovation') { main = main || pick('achievement_name', 'name'); extra = pick('level') ? ` ${pick('level')}` : ''; }
+    else { main = main || pick('name', 'title'); }
+    if (!main && typeof detail === 'string') main = detail;
+    return esc(main || '—') + (extra ? `<span style="color:var(--text-muted)"> · ${esc(extra)}</span>` : '');
+  }
+
+  /* ---------- 查询列表 ---------- */
+  async function loadRecords() {
+    const tbody = document.getElementById('recordTableBody');
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="8"><span class="icon">⏳</span>正在加载记录…</td></tr>`;
+    const sid = document.getElementById('filterStudent').value;
+    const sem = document.getElementById('filterSemester').value;
+    const typeFilter = document.getElementById('filterType').value;
+    const statusFilter = document.getElementById('filterStatus').value;
+    // 后端 GET /api/records 要求 student_id、semester 必填
+    if (!sid || !sem) {
+      tbody.innerHTML = `<tr class="empty-row"><td colspan="8"><span class="icon">ℹ️</span>请先在上方选择「学生」和「学期」后查询</td></tr>`;
+      document.getElementById('recordCount').textContent = '0 条';
+      return;
+    }
+    try {
+      let records = await API.getRecords({ student_id: sid, semester: sem });
+      // 后端不支持类型/状态筛选，前端本地过滤
+      if (typeFilter) records = records.filter(r => r.recordType === typeFilter);
+      if (statusFilter) records = records.filter(r => (r.status || '待审核') === statusFilter);
+      document.getElementById('recordCount').textContent = records.length + ' 条';
+      if (!records.length) {
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="8"><span class="icon">📭</span>暂无符合条件的记录</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = records.map(r => {
+        const canReview = statusKey(r.status) === 'pending';
+        return `<tr>
+          <td style="font-family:monospace;color:var(--text-muted)">${esc(r.id)}</td>
+          <td>${esc(r.studentName || r.studentId) || '—'}</td>
+          <td>${esc(r.semester) || '—'}</td>
+          <td>${recordTypeTag(r.recordType)}</td>
+          <td>${recordSummary(r)}</td>
+          <td>${statusBadge(r.status)}</td>
+          <td style="font-size:12px;color:var(--text-muted)">${esc(fmtTime(r.createdAt))}</td>
+          <td><div class="actions">${canReview
+            ? `<button class="btn btn-success btn-sm" style="background:var(--success);color:#fff" data-review="${esc(r.id)}" data-action="approved">✓ 通过</button>
+               <button class="btn btn-ghost btn-sm" data-review="${esc(r.id)}" data-action="rejected">✕ 退回</button>`
+            : `<span style="color:var(--text-muted);font-size:12px">已审核</span>`}
+          </div></td>
+        </tr>`;
+      }).join('');
+      tbody.querySelectorAll('[data-review]').forEach(b => b.addEventListener('click', () => {
+        currentReviewId = b.dataset.review;
+        const action = b.dataset.action;
+        document.getElementById('reviewModalTitle').textContent = action === 'approved' ? '✓ 审核通过' : '✕ 退回记录';
+        document.getElementById('reviewModal').dataset.action = action;
+        document.getElementById('reviewConfirmText').textContent = action === 'approved'
+          ? `确认通过该记录（ID: ${currentReviewId}）？通过后将被纳入画像计算。`
+          : `确认退回该记录（ID: ${currentReviewId}）？退回后需重新审核才能纳入画像。`;
+        openModal('reviewModal');
+      }));
+    } catch (e) {
+      tbody.innerHTML = `<tr class="empty-row"><td colspan="8"><span class="icon">⚠️</span>${esc(e.message)}</td></tr>`;
+      toast(e.message, 'error');
+    }
+  }
+
+  /* ---------- 审核 ---------- */
+  async function doReview(action) {
+    if (!currentReviewId) return;
+    // 后端 ReviewRecord 模型只接受 review_status，值为中文 已通过/已退回
+    const reviewStatus = action === 'approved' ? '已通过' : '已退回';
+    const payload = { review_status: reviewStatus };
+    const btn = action === 'approved' ? document.getElementById('btnConfirmApprove') : document.getElementById('btnConfirmReject');
+    setLoading(btn, true);
+    try {
+      await API.reviewRecord(currentReviewId, payload);
+      toast(action === 'approved' ? '记录审核通过' : '记录已退回', 'success');
+      closeModal('reviewModal');
+      await loadRecords();
+    } catch (e) {
+      toast('审核失败：' + e.message, 'error');
+    } finally {
+      setLoading(btn, false);
+    }
+  }
+  document.getElementById('btnConfirmApprove').addEventListener('click', () => doReview('approved'));
+  document.getElementById('btnConfirmReject').addEventListener('click', () => doReview('rejected'));
+
+  /* ---------- 录入 ---------- */
+  document.getElementById('btnAddRecord').addEventListener('click', async () => {
+    document.getElementById('formType').value = '';
+    document.getElementById('dynamicFields').innerHTML = `<div class="alert alert-info"><span class="a-icon">ℹ️</span><div>请先选择记录类型，系统会显示对应的录入表单。</div></div>`;
+    // 预选 URL 中的学生
+    const fromUrl = new URLSearchParams(location.search).get('student');
+    if (fromUrl) document.getElementById('formStudent').value = fromUrl;
+    openModal('recordModal');
+  });
+
+  // 各类型：主名称字段 + 需要转成数字的字段 + 详情字段白名单
+  const TYPE_SCHEMA = {
+    '课程成绩':   { nameField: 'course_name', numeric: ['score', 'credit'], fields: ['course_name', 'score', 'credit', 'course_type'] },
+    '实践活动':   { nameField: 'activity_name', numeric: ['hours'], fields: ['activity_name', 'role', 'hours', 'award'] },
+    '体质测试':   { nameField: 'test_name', numeric: ['score'], fields: ['test_name', 'score', 'level', 'test_date'] },
+    '创新成果':   { nameField: 'achievement_name', numeric: [], fields: ['achievement_name', 'level', 'award', 'achieve_date'] },
+  };
+  function genSourceRecordId() {
+    return 'FE-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  }
+
+  document.getElementById('recordForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = document.getElementById('btnSubmitRecord');
+    const flat = readFormValues('recordForm');
+    const type = flat.record_type;
+    if (!type) { toast('请选择记录类型', 'warning'); return; }
+    const schema = TYPE_SCHEMA[type];
+    if (!schema) { toast('未知的记录类型', 'error'); return; }
+    if (!flat.student_id || !flat.semester) { toast('请选择学生和学期', 'warning'); return; }
+
+    // 组装后端 GrowthRecord 模型
+    const detail = {};
+    schema.fields.forEach(k => {
+      let v = flat[k];
+      if (v === undefined || v === '') return;
+      if (schema.numeric.includes(k)) {
+        const n = Number(v);
+        if (isNaN(n)) { throw new Error(`字段 ${k} 必须是数字`); }
+        detail[k] = n;
+      } else {
+        detail[k] = v;
+      }
+    });
+    const recordName = flat[schema.nameField];
+    if (!recordName) { toast('请填写名称字段', 'warning'); return; }
+    // 必填校验：后端 validate_record 会检查这些
+    if (type === '课程成绩' && (detail.score === undefined || !(detail.credit > 0))) { toast('请填写成绩，学分必须大于 0', 'warning'); return; }
+    if (type === '实践活动' && detail.hours === undefined) { toast('参与时长为必填项', 'warning'); return; }
+    if (type === '体质测试' && detail.score === undefined) { toast('测试成绩为必填项', 'warning'); return; }
+    if (type === '创新成果' && !detail.level) { toast('成果级别为必填项', 'warning'); return; }
+
+    const payload = {
+      student_id: flat.student_id,
+      semester: flat.semester,
+      record_type: type,
+      record_name: recordName,
+      record_detail: detail,
+      source_system: '前端手工录入',
+      source_record_id: genSourceRecordId(),
+    };
+    setLoading(btn, true, '提交中…');
+    try {
+      await API.createRecord(payload);
+      toast('成长记录录入成功，等待审核', 'success');
+      closeModal('recordModal');
+      e.target.reset();
+      document.getElementById('dynamicFields').innerHTML = `<div class="alert alert-info"><span class="a-icon">ℹ️</span><div>请先选择记录类型，系统会显示对应的录入表单。</div></div>`;
+      await loadRecords();
+    } catch (err) {
+      toast('录入失败：' + err.message, 'error');
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  /* ---------- 筛选事件 ---------- */
+  document.getElementById('btnQuery').addEventListener('click', loadRecords);
+  document.getElementById('btnRefresh').addEventListener('click', loadRecords);
+  document.getElementById('btnReset').addEventListener('click', () => {
+    ['filterStudent', 'filterSemester', 'filterType', 'filterStatus'].forEach(id => document.getElementById(id).value = '');
+    loadRecords();
+  });
+
+  /* ---------- 初始化 ---------- */
+  (async function init() {
+    renderSemesterOptions(['formSemester']);
+    const terms = renderSemesterOptions(['filterSemester']);
+    // 查询下拉追加全部学期选项（renderSemesterOptions 已写入最近学期）
+    const fs = document.getElementById('filterSemester');
+    const extra = ['2025-2026-1', '2025-2026-2', '2024-2025-1', '2024-2025-2'];
+    const existing = [...fs.options].map(o => o.value);
+    extra.filter(t => !existing.includes(t)).forEach(t => {
+      const o = document.createElement('option');
+      o.value = t; o.textContent = formatSemester(t);
+      fs.appendChild(o);
+    });
+
+    // 默认选中第一个学期，避免查询时因缺学期被后端 422
+    const fs2 = document.getElementById('filterSemester');
+    const formSem = document.getElementById('formSemester');
+    const firstTerm = [...fs2.options].find(o => o.value)?.value;
+    if (firstTerm) { fs2.value = firstTerm; formSem.value = firstTerm; }
+
+    allStudents = await loadStudentOptions(['filterStudent', 'formStudent']);
+    const fromUrl = new URLSearchParams(location.search).get('student');
+    if (fromUrl) {
+      document.getElementById('filterStudent').value = fromUrl;
+      document.getElementById('formStudent').value = fromUrl;
+    }
+    await initCommon();
+    await loadRecords();
+  })();
+})();
+</script>
+</body>
+</html>
+
