@@ -302,12 +302,6 @@
   (async function init() {
     renderSemesterOptions(['selSemester']);
     const fs = document.getElementById('selSemester');
-    ['2025-2026-1', '2025-2026-2', '2024-2025-1', '2024-2025-2'].forEach(t => {
-      if (![...fs.options].some(o => o.value === t)) {
-        const o = document.createElement('option'); o.value = t;
-        o.textContent = formatSemester(t); fs.appendChild(o);
-      }
-    });
     const url = new URLSearchParams(location.search);
     await loadStudentOptions(['selStudent']);
     if (url.get('student')) document.getElementById('selStudent').value = url.get('student');

@@ -369,17 +369,8 @@
 
   /* ---------- 初始化 ---------- */
   (async function init() {
-    renderSemesterOptions(['formSemester']);
-    const terms = renderSemesterOptions(['filterSemester']);
-    // 查询下拉追加全部学期选项（renderSemesterOptions 已写入最近学期）
-    const fs = document.getElementById('filterSemester');
-    const extra = ['2025-2026-1', '2025-2026-2', '2024-2025-1', '2024-2025-2'];
-    const existing = [...fs.options].map(o => o.value);
-    extra.filter(t => !existing.includes(t)).forEach(t => {
-      const o = document.createElement('option');
-      o.value = t; o.textContent = formatSemester(t);
-      fs.appendChild(o);
-    });
+    // 统一生成录入和查询的学期选项
+    renderSemesterOptions(['formSemester', 'filterSemester']);
 
     // 默认选中第一个学期，避免查询时因缺学期被后端 422
     const fs2 = document.getElementById('filterSemester');
