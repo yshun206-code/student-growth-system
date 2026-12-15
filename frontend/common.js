@@ -126,21 +126,46 @@ function formatSemester(t) {
 /* ---------------- 学期选项 ---------------- */
 function renderSemesterOptions(selectIds) {
   const ids = Array.isArray(selectIds) ? selectIds : [selectIds];
+
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
-  const currentTerm = month >= 9 || month === 1 ? `${year}-${year + 1}-1` : `${year - 1}-${year}-2`;
-  const terms = [currentTerm];
-  const [a, b, t] = currentTerm.split('-');
-  if (t === '1') terms.push(`${Number(a) - 1}-${Number(b) - 1}-2`, `${Number(a) - 1}-${Number(b) - 1}-1`);
-  else terms.push(`${a}-${b}-1`, `${Number(a) - 1}-${Number(b) - 1}-2`);
+
+  // 确定当前学年和学期
+  let startYear = month >= 9 ? year : year - 1;
+  let term = month >= 9 || month === 1 ? 1 : 2;
+
+  // 自动生成最近五个学期
+  const terms = [];
+
+  for (let i = 0; i < 5; i++) {
+    terms.push(`${startYear}-${startYear + 1}-${term}`);
+
+    if (term === 1) {
+      startYear--;
+      term = 2;
+    } else {
+      term = 1;
+    }
+  }
+
+  // 为各个下拉框统一填充学期选项
   ids.forEach(id => {
     const sel = document.getElementById(id);
     if (!sel) return;
+
     const old = sel.value;
-    sel.innerHTML = `<option value="">请选择学期</option>` + terms.map(t => `<option value="${t}">${formatSemester(t)}</option>`).join('');
-    if (old && [...sel.options].some(o => o.value === old)) sel.value = old;
+
+    sel.innerHTML = `<option value="">请选择学期</option>` +
+      terms.map(t =>
+        `<option value="${t}">${formatSemester(t)}</option>`
+      ).join('');
+
+    if (old && terms.includes(old)) {
+      sel.value = old;
+    }
   });
+
   return terms;
 }
 
